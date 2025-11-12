@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vibration Dose: Peak vs. RMS</title>
+    
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Load Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Load Inter font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Dark background */
+            color: #f3f4f6;
+        }
+        .readout-card {
+            background-color: #1f2937; /* gray-800 */
+            border-radius: 0.5rem;
+            padding: 1rem 1.5rem;
+            transition: all 0.2s ease-in-out;
+            border: 1px solid #374151;
+        }
+        .readout-card h3 {
+            font-size: 0.875rem; /* text-sm */
+            font-weight: 500; /* font-medium */
+            color: #9ca3af; /* text-gray-400 */
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .readout-card p {
+            font-size: 2rem; /* text-3xl */
+            font-weight: 700; /* font-bold */
+            color: #f9fafb; /* text-gray-50 */
+            transition: color 0.2s ease-in-out;
+        }
+        .readout-card span {
+            font-size: 1rem; /* text-base */
+            font-weight: 500; /* font-medium */
+            color: #6b7280; /* text-gray-500 */
+        }
+        
+        /* Highlight styles */
+        .highlight-peak {
+            color: #f87171 !important; /* red-400 */
+            transform: scale(1.1);
+        }
+        .highlight-rms {
+            color: #60a5fa !important; /* blue-400 */
+        }
+
+        /* Progress Bar */
+        .progress-bar-container {
+            background-color: #374151;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            height: 2.5rem;
+            border: 2px solid #4b5563;
+        }
+        .progress-bar {
+            background-color: #dc2626; /* red-600 */
+            height: 100%;
+            width: 0;
+            transition: width 0.1s linear, background-color 0.5s ease;
+            text-align: center;
+            font-weight: 600;
+            font-size: 1rem;
+            line-height: 2.5rem;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
+        }
+        
+        /* Slider Styles */
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 5px;
+            background: #374151; /* gray-700 */
+            outline: none;
+            opacity: 0.7;
+            transition: opacity .2s;
+        }
+        input[type="range"]:hover {
+            opacity: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6; /* blue-500 */
+            cursor: pointer;
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #3b82f6; /* blue-500 */
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="container mx-auto max-w-6xl p-4 md:p-8">
+        
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-white">Vibration Dose Monitor</h1>
+            <p class="text-lg md:text-xl text-gray-400 mt-2">Why RMS (Energy) Matters More Than Peak (Shock)</p>
+        </div>
+
+        <!-- How RMS is Calculated -->
+        <div id="calcSection" class="bg-gray-800 border border-gray-700 p-6 rounded-lg shadow-lg my-8">
+            <h2 class="text-2xl font-semibold text-white mb-4 text-center">How RMS is Calculated: (S)quare, (M)ean, (R)oot</h2>
+            
+            <p class="text-gray-300 text-center mb-6">
+                Use the sliders to see how changing a simple signal's amplitude or frequency affects its RMS value.
+            </p>
+
+            <!-- Sliders -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <!-- Amplitude Slider -->
+                <div>
+                    <label for="amplitudeSlider" class="block text-sm font-medium text-gray-300 mb-2">Signal Amplitude: <span id="amplitudeValue" class="font-bold text-white">1.0</span> m/s²</label>
+                    <input type="range" id="amplitudeSlider" min="0.1" max="5" value="1" step="0.1" class="w-full">
+                </div>
+                <!-- Frequency Slider -->
+                <div>
+                    <label for="frequencySlider" class="block text-sm font-medium text-gray-300 mb-2">Signal Frequency: <span id="frequencyValue" class="font-bold text-white">1</span> Hz</label>
+                    <input type="range" id="frequencySlider" min="0.2" max="10" value="1" step="0.2" class="w-full">
+                </div>
+            </div>
+
+            <!-- Calculation Chart -->
+            <div class="bg-gray-900 p-4 rounded-lg border border-gray-700 mb-6">
+                <canvas id="rmsCalcChart"></canvas>
+            </div>
+
+            <!-- Calculation Text -->
+            <div class="space-y-4 text-lg">
+                <p class="text-gray-200">
+                    <strong class="text-red-400">1. (S)quare:</strong> We take every point in the original signal (blue line) and square it. This creates the <strong class="text-red-400">red "Squared Signal" line</strong>.
+                </p>
+                <p class="text-gray-200">
+                    <strong class="text-yellow-400">2. (M)ean:</strong> We calculate the average (mean) of the red "Squared Signal". This average is the <strong class="text-yellow-400">dashed yellow "Mean" line</strong>.
+                    <span id="mean-value-text" class="block text-center font-mono bg-gray-900 p-2 rounded mt-2 text-yellow-300"></span>
+                </p>
+                <p class="text-gray-200">
+                    <strong class="text-blue-400">3. (R)oot:</strong> We take the square root of that yellow "Mean" value. The result is the final RMS value, shown as the <strong class="text-blue-400">dashed blue "Final RMS Value" line</strong>.
+                    <span id="root-value-text" class="block text-center font-mono bg-gray-900 p-2 rounded mt-2 text-blue-300"></span>
+                </p>
+            </div>
+        </div>
+
+        <!-- Toggle Button for Calc Section -->
+        <div class="mt-6 text-center">
+            <button id="toggleCalcButton" class="w-full sm:w-auto bg-gray-700 hover:bg-gray-600 text-white font-semibold py-2 px-6 rounded-lg transition-colors duration-150 ease-in-out">
+                Hide RMS Calculation
+            </button>
+        </div>
+
+
+        <!-- Learning Objective -->
+        <div class="bg-gray-800 border border-gray-700 p-6 rounded-lg shadow-lg mb-8 mt-8">
+            <h2 class="text-2xl font-semibold text-white mb-3 text-center">Live Simulation: Fatigue Dose</h2>
+            <p class="text-gray-300 leading-relaxed text-center mb-4">
+                This simulation shows how different signals contribute to a cumulative fatigue "dose".
+            </p>
+            <ul class="list-disc list-inside text-gray-300 space-y-2 max-w-2xl mx-auto">
+                <li>
+                    <strong>Test 1: "Add Single Jolt"</strong>. Notice the <strong>Peak</strong> value spikes, but the <strong>Cumulative Fatigue</strong> bar barely moves. This is like a single bump of turbulence—startling, but not fatiguing.
+                </li>
+                <li>
+                    <strong>Test 2: "Add Engine Rumble"</strong>. Notice the <strong>Peak</strong> value barely changes, but the <strong>RMS</strong> value jumps significantly. Now watch the <strong>Cumulative Fatigue</strong> bar fill up rapidly. This is the "hidden" energy that causes long-term fatigue.
+                </li>
+            </ul>
+        </div>
+
+        <!-- Readouts -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div id="peak-card" class="readout-card text-center">
+                <h3>Current Peak</h3>
+                <p id="peak-value">0.00 <span>m/s²</span></p>
+            </div>
+            <div id="average-card" class="readout-card text-center">
+                <h3>Current Average</h3>
+                <p id="average-value">0.00 <span>m/s²</span></p>
+            </div>
+            <div id="rms-card" class="readout-card text-center">
+                <h3>Current RMS</h3>
+                <p id="rms-value" class="text-blue-400">0.00 <span>m/s²</span></p>
+            </div>
+        </div>
+
+        <!-- Fatigue Dose Bar -->
+        <div class="bg-gray-800 border border-gray-700 p-6 rounded-lg shadow-lg mb-8">
+            <h2 class="text-lg font-semibold text-white mb-3 flex justify-between">
+                <span>Cumulative Fatigue Dose</span>
+                <span id="dose-value">0.0 Dose</span>
+            </h2>
+            <div class="progress-bar-container">
+                <div id="progress-bar" class="progress-bar" style="width: 0%; background-color: #16a34a;">0%</div>
+            </div>
+        </div>
+
+        <!-- Main Simulation Chart -->
+        <div class="bg-gray-800 p-4 md:p-6 rounded-lg shadow-md mb-8 border border-gray-700">
+            <canvas id="vibrationChart"></canvas>
+        </div>
+
+        <!-- Simulation Controls -->
+        <div class="flex flex-col sm:flex-row justify-center items-center gap-4">
+            <button id="spikeButton" class="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-8 rounded-lg shadow-lg transition-transform duration-150 ease-in-out active:scale-95">
+                Add Single Jolt
+            </button>
+            <button id="rumbleButton" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-lg transition-transform duration-150 ease-in-out active:scale-95">
+                Add Engine Rumble
+            </button>
+            <button id="resetButton" class="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-8 rounded-lg shadow-lg transition-transform duration-150 ease-in-out active:scale-95">
+                Reset Simulation
+            </button>
+        </div>
+        
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- Constants and State ---
+            const CHART_DURATION_S = 3; // Show 3 seconds of data
+            const SAMPLES_PER_SECOND = 100;
+            const CHART_POINTS = CHART_DURATION_S * SAMPLES_PER_SECOND;
+            const MAX_DOSE = 1000; // Arbitrary max for the progress bar
+            const DOSE_MULTIPLIER = 10; // Speed up dose accumulation
+            const FIXED_TIME_STEP_MS = 1000 / SAMPLES_PER_SECOND; // 10ms
+            
+            // --- Simulation State ---
+            let mainChartInstance = null;
+            let timeLabels = Array(CHART_POINTS).fill(0);
+            let signalData = Array(CHART_POINTS).fill(0);
+            
+            let cumulativeDose = 0;
+            let isRumbleActive = false;
+            let currentSpike = 0;
+            let gameTime = 0;
+            let lastFrameTime = 0;
+            let accumulator = 0;
+            let animationFrameId = null;
+
+            // --- Calculation Chart State ---
+            let rmsCalcChartInstance = null;
+            const CALC_CHART_SAMPLES = 300;
+            let calcTimeLabels = [];
+            for (let i = 0; i < CALC_CHART_SAMPLES; i++) {
+                calcTimeLabels.push((i * (CHART_DURATION_S / CALC_CHART_SAMPLES)).toFixed(2));
+            }
+
+            // --- DOM Elements ---
+            const peakValueEl = document.getElementById('peak-value');
+            const averageValueEl = document.getElementById('average-value');
+            const rmsValueEl = document.getElementById('rms-value');
+            const peakCardEl = document.getElementById('peak-card');
+            const rmsCardEl = document.getElementById('rms-card');
+            const mainChartCanvas = document.getElementById('vibrationChart').getContext('2d');
+            const doseValueEl = document.getElementById('dose-value');
+            const progressBarEl = document.getElementById('progress-bar');
+            const spikeButton = document.getElementById('spikeButton');
+            const rumbleButton = document.getElementById('rumbleButton');
+            const resetButton = document.getElementById('resetButton');
+
+            // --- Calculation Section DOM ---
+            const toggleCalcButton = document.getElementById('toggleCalcButton');
+            const calcSection = document.getElementById('calcSection');
+            const rmsCalcCanvas = document.getElementById('rmsCalcChart').getContext('2d');
+            const meanValueText = document.getElementById('mean-value-text');
+            const rootValueText = document.getElementById('root-value-text');
+            const amplitudeSlider = document.getElementById('amplitudeSlider');
+            const amplitudeValueEl = document.getElementById('amplitudeValue');
+            const frequencySlider = document.getElementById('frequencySlider');
+            const frequencyValueEl = document.getElementById('frequencyValue');
+
+            // --- Main Chart Initialization ---
+            function initMainChart() {
+                if (mainChartInstance) mainChartInstance.destroy();
+                mainChartInstance = new Chart(mainChartCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: timeLabels,
+                        datasets: [{
+                            label: 'Vibration Signal',
+                            data: signalData,
+                            borderColor: 'rgb(59, 130, 246)', // blue-500
+                            borderWidth: 1.5,
+                            pointRadius: 0,
+                            tension: 0.1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        animation: false,
+                        scales: {
+                            x: {
+                                display: false,
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Acceleration (m/s²)',
+                                    color: '#9ca3af'
+                                },
+                                grid: { color: '#374151' },
+                                ticks: { color: '#9ca3af' },
+                                min: -11, // Increased fixed bounds
+                                max: 11
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false }
+                        }
+                    }
+                });
+            }
+
+            // --- Signal & Metrics (Main Simulation) ---
+            function updateSignal(timeStep) { // timeStep is in seconds
+                gameTime += timeStep;
+                
+                // 1. Generate new data point
+                let baseWave = 1.0 * Math.sin(gameTime * 2 * Math.PI * 1); // 1 Hz base (Increased from 0.5)
+                let noise = 0.1 * (Math.random() - 0.5);
+                let rumble = 0;
+                
+                if (isRumbleActive) {
+                    rumble = 3.5 * Math.sin(gameTime * 2 * Math.PI * 30); // (Increased from 2.0 to 3.5)
+                }
+
+                // Add spike (fades over 0.1s)
+                if (Math.abs(currentSpike) > 0.1) { // Check absolute value
+                    currentSpike *= 0.8; // Exponential decay
+                } else {
+                    currentSpike = 0;
+                }
+                
+                let newDataPoint = baseWave + noise + rumble + currentSpike;
+                
+                // 2. Update signal array (scrolling)
+                signalData.shift();
+                signalData.push(newDataPoint);
+                
+                // Update time labels (less important, but good practice)
+                timeLabels.shift();
+                timeLabels.push(gameTime.toFixed(2));
+                
+                // 3. Calculate metrics from the *current* signal data
+                calculateAndUpdateMetrics(timeStep);
+            }
+
+            function calculateAndUpdateMetrics(timeStep) {
+                if (!signalData || signalData.length === 0) return;
+
+                let sum = 0;
+                let sumOfSquares = 0;
+                let peak = 0;
+                
+                for (const value of signalData) {
+                    const absValue = Math.abs(value);
+                    if (absValue > peak) {
+                        peak = absValue;
+                    }
+                    sum += value;
+                    sumOfSquares += value * value;
+                }
+                
+                const N = signalData.length;
+                const average = sum / N;
+                const rms = Math.sqrt(sumOfSquares / N);
+                
+                // 4. Update Readouts
+                peakValueEl.innerHTML = `${peak.toFixed(2)} <span>m/s²</span>`;
+                averageValueEl.innerHTML = `${average.toFixed(2)} <span>m/s²</span>`;
+                rmsValueEl.innerHTML = `${rms.toFixed(2)} <span>m/s²</span>`;
+                
+                // 5. Update Cumulative Dose
+                
+                // --- FIX: Use the fixed timeStep for dose integration ---
+                if (timeStep) {
+                    cumulativeDose += (rms * timeStep) * DOSE_MULTIPLIER; // <-- Added multiplier
+                }
+                
+                // --- NEW: Check for Critical Dose Threshold ---
+                if (cumulativeDose > MAX_DOSE) {
+                    cumulativeDose = MAX_DOSE;
+                    
+                    // Stop the game loop
+                    if (animationFrameId) {
+                        cancelAnimationFrame(animationFrameId);
+                        animationFrameId = null; // Mark as stopped
+                    }
+
+                    // Update UI to final state
+                    doseValueEl.textContent = `${cumulativeDose.toFixed(1)} Dose`;
+                    progressBarEl.style.width = `100%`;
+                    progressBarEl.textContent = `CRITICAL DOSE REACHED`;
+                    progressBarEl.style.backgroundColor = '#b91c1c'; // red-800
+
+                    // Disable buttons
+                    spikeButton.disabled = true;
+                    rumbleButton.disabled = true;
+                    spikeButton.classList.add('opacity-50', 'cursor-not-allowed');
+                    rumbleButton.classList.add('opacity-50', 'cursor-not-allowed');
+
+                    // Visually reset rumble button since loop is stopped
+                    if (isRumbleActive) {
+                        isRumbleActive = false; // Reset state
+                        rumbleButton.textContent = 'Add Engine Rumble';
+                        rumbleButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                        rumbleButton.classList.remove('bg-yellow-600', 'hover:bg-yellow-700');
+                    }
+
+                    return; // Stop processing
+                }
+                
+                const dosePercent = (cumulativeDose / MAX_DOSE) * 100;
+                doseValueEl.textContent = `${cumulativeDose.toFixed(1)} Dose`; // Add units
+                progressBarEl.style.width = `${dosePercent}%`;
+                progressBarEl.textContent = `${dosePercent.toFixed(0)}%`;
+
+                // Change progress bar color based on fatigue
+                if (dosePercent > 80) {
+                    progressBarEl.style.backgroundColor = '#b91c1c'; // red-800
+                } else if (dosePercent > 50) {
+                    progressBarEl.style.backgroundColor = '#f59e0b'; // amber-500
+                } else {
+                    progressBarEl.style.backgroundColor = '#16a34a'; // green-600
+                }
+            }
+
+            // --- Function: Render Calculation Chart ---
+            function renderCalcChart() {
+                // 1. Destroy old chart if it exists
+                if (rmsCalcChartInstance) {
+                    rmsCalcChartInstance.destroy();
+                }
+
+                // 2. Get values from sliders
+                const amplitude = parseFloat(amplitudeSlider.value);
+                const frequency = parseFloat(frequencySlider.value);
+                amplitudeValueEl.textContent = `${amplitude.toFixed(1)}`;
+                frequencyValueEl.textContent = `${frequency.toFixed(1)}`;
+
+                // 3. Generate new data based on sliders
+                let originalSignal = [];
+                for (let i = 0; i < CALC_CHART_SAMPLES; i++) {
+                    const t = parseFloat(calcTimeLabels[i]);
+                    originalSignal.push(amplitude * Math.sin(2 * Math.PI * frequency * t));
+                }
+                
+                const squaredData = originalSignal.map(v => v * v);
+                
+                // 4. Perform S-M-R calculation
+                const sumOfSquares = squaredData.reduce((a, b) => a + b, 0);
+                const meanOfSquares = sumOfSquares / squaredData.length;
+                const rms = Math.sqrt(meanOfSquares);
+
+                // 5. Create data for the "Mean" and "RMS" lines
+                const meanLineData = Array(CALC_CHART_SAMPLES).fill(meanOfSquares);
+                const rmsLineData = Array(CALC_CHART_SAMPLES).fill(rms);
+
+                // Determine min/max for dynamic Y-axis scaling
+                const maxSignalVal = Math.max(...originalSignal.map(Math.abs));
+                const maxSquaredVal = Math.max(...squaredData);
+                const minY = Math.min(-maxSignalVal * 1.1, -0.1); // Ensure some negative space
+                const maxY = Math.max(maxSquaredVal * 1.1, maxSignalVal * 1.1, 0.1); // Ensure space for squared and original
+
+                // 6. Update text explanations
+                meanValueText.textContent = `Mean of Squared Values = ${meanOfSquares.toFixed(4)}`;
+                rootValueText.textContent = `√(${meanOfSquares.toFixed(4)}) = ${rms.toFixed(4)} (Final RMS)`;
+
+                // 7. Create the new chart
+                rmsCalcChartInstance = new Chart(rmsCalcCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: calcTimeLabels,
+                        datasets: [
+                            {
+                                label: 'Original Signal (Vibration)',
+                                data: originalSignal,
+                                borderColor: 'rgb(59, 130, 246)', // blue-500
+                                borderWidth: 1.5,
+                                pointRadius: 0,
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Squared Signal (Power/Energy)',
+                                data: squaredData,
+                                borderColor: 'rgb(239, 68, 68)', // red-500
+                                borderWidth: 2,
+                                pointRadius: 0,
+                                tension: 0.1
+                            },
+                            {
+                                label: 'Mean of Squares',
+                                data: meanLineData,
+                                borderColor: 'rgb(245, 158, 11)', // amber-500
+                                borderWidth: 3,
+                                pointRadius: 0,
+                                borderDash: [5, 5] // Dashed line
+                            },
+                            {
+                                label: 'Final RMS Value (Root)',
+                                data: rmsLineData,
+                                borderColor: 'rgb(59, 130, 246, 0.7)', // Lighter blue
+                                borderWidth: 3,
+                                pointRadius: 0,
+                                borderDash: [4, 4] // Dashed line
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        animation: false,
+                        scales: {
+                            x: { 
+                                display: true,
+                                title: { display: true, text: 'Time (s)', color: '#9ca3af' },
+                                grid: { color: '#374151' },
+                                ticks: { color: '#9ca3af', maxTicksLimit: 7 }
+                            },
+                            y: {
+                                title: { display: true, text: 'Value / Value²', color: '#9ca3af' },
+                                grid: { color: '#374151' },
+                                ticks: { color: '#9ca3af' },
+                                min: minY,
+                                max: maxY,
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                labels: { color: '#d1d5db' } // White-ish labels
+                            }
+                        }
+                    }
+                });
+            }
+
+            // --- Animation Loop ---
+            function gameLoop(timestamp) {
+                const elapsed = timestamp - lastFrameTime;
+                lastFrameTime = timestamp;
+                accumulator += elapsed;
+
+                // Process fixed time steps
+                while (accumulator >= FIXED_TIME_STEP_MS) {
+                    updateSignal(FIXED_TIME_STEP_MS / 1000.0); // Pass time step in seconds
+                    accumulator -= FIXED_TIME_STEP_MS;
+                }
+                
+                // Render once per frame
+                mainChartInstance.data.datasets[0].data = signalData;
+                mainChartInstance.update('none'); // Use 'none' for no animation
+                
+                animationFrameId = requestAnimationFrame(gameLoop); // Store the ID
+            }
+
+            // --- Event Handlers ---
+            function handleSpike() {
+                currentSpike = (Math.random() > 0.5 ? 1 : -1) * 10.0; // A big 10.0 m/s^2 spike
+                flashHighlight(peakCardEl, 'highlight-peak');
+            }
+
+            function handleRumble() {
+                isRumbleActive = !isRumbleActive;
+                if (isRumbleActive) {
+                    rumbleButton.textContent = 'Stop Engine Rumble';
+                    rumbleButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                    rumbleButton.classList.add('bg-yellow-600', 'hover:bg-yellow-700');
+                    flashHighlight(rmsCardEl, 'highlight-rms');
+                } else {
+                    rumbleButton.textContent = 'Add Engine Rumble';
+                    rumbleButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                    rumbleButton.classList.remove('bg-yellow-600', 'hover:bg-yellow-700');
+                }
+            }
+
+            function handleReset() {
+                cumulativeDose = 0;
+                isRumbleActive = false;
+                currentSpike = 0;
+                gameTime = 0;
+                accumulator = 0;
+                signalData = Array(CHART_POINTS).fill(0); // Clear signal data
+                
+                // --- FIX: Correctly reset the rumble button visual state ---
+                rumbleButton.textContent = 'Add Engine Rumble';
+                rumbleButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                rumbleButton.classList.remove('bg-yellow-600', 'hover:bg-yellow-700');
+                
+                progressBarEl.style.backgroundColor = '#16a34a'; // green-600
+                
+                // --- NEW: Re-enable buttons and remove disabled styling ---
+                spikeButton.disabled = false;
+                rumbleButton.disabled = false;
+                spikeButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                rumbleButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                
+                calculateAndUpdateMetrics(0); // Update readouts to 0
+                
+                // --- FIX: Reset lastFrameTime to prevent a large deltaTime "catch-up" ---
+                lastFrameTime = performance.now();
+                
+                // --- NEW: Restart game loop if it was stopped ---
+                if (!animationFrameId) {
+                    animationFrameId = requestAnimationFrame(gameLoop);
+                }
+            }
+
+            function flashHighlight(element, highlightClass) {
+                const valueEl = element.querySelector('p');
+                if (valueEl) {
+                    valueEl.classList.add(highlightClass);
+                    setTimeout(() => {
+                        valueEl.classList.remove(highlightClass);
+                        if (highlightClass === 'highlight-peak') {
+                            valueEl.style.transform = 'scale(1)';
+                        }
+                    }, 500);
+                }
+            }
+
+            // --- Event Handler for Toggle Button ---
+            function handleToggleCalc() {
+                const isHidden = calcSection.classList.toggle('hidden');
+                if (isHidden) {
+                    // Section is now hidden
+                    toggleCalcButton.textContent = 'Show How RMS is Calculated';
+                    // Destroy chart instance to save resources
+                    if (rmsCalcChartInstance) {
+                        rmsCalcChartInstance.destroy();
+                        rmsCalcChartInstance = null;
+                    }
+                } else {
+                    // Section is now visible
+                    toggleCalcButton.textContent = 'Hide RMS Calculation';
+                    // Render the calculation chart with current data
+                    renderCalcChart();
+                }
+            }
+
+            // --- Initialization ---
+            function init() {
+                initMainChart();
+                renderCalcChart(); // Render calc chart initially since it's now visible by default
+                
+                // Simulation controls
+                spikeButton.addEventListener('click', handleSpike);
+                rumbleButton.addEventListener('click', handleRumble);
+                resetButton.addEventListener('click', handleReset);
+                
+                // Calculation section controls
+                toggleCalcButton.addEventListener('click', handleToggleCalc); 
+                amplitudeSlider.addEventListener('input', renderCalcChart);
+                frequencySlider.addEventListener('input', renderCalcChart);
+                
+                // Start the animation loop
+                lastFrameTime = performance.now();
+                animationFrameId = requestAnimationFrame(gameLoop);
+            }
+            
+            init();
+            
+        });
+    </script>
+</body>
+</html>
